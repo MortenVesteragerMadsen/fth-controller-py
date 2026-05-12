@@ -1,0 +1,60 @@
+# fth-controller
+
+Python library and CLI for driving the **Ferro Techniek FTH MkII** coffee-machine evaluation kit from a MacBook over USB. A clean-room replacement for the vendor's Windows-only `FTH Controller Standalone.exe`.
+
+Verified on real hardware: serial framing, version query, config read/write, cold-fill, drink with temperature control and flow-meter-driven volume dosing, telemetry capture at ~10 Hz, status/error frame decoding.
+
+## Quickstart
+
+```bash
+# 1. Install (Python 3.9+; stock macOS Python works)
+cd fth-controller-py
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install -e ".[dev]"
+
+# 2. Plug in the eval kit by USB and find its serial port
+fth ports
+# → /dev/cu.usbserial-XXXXXXXX    USB-Serial Controller
+export FTH_PORT=/dev/cu.usbserial-XXXXXXXX    # so you can omit --port below
+
+# 3. Confirm the controller responds
+fth scan
+# → connected at /dev/cu.usbserial-XXXXXXXX @ 9600 — firmware: <version>
+
+# 4. Read the current 23-field config
+fth config get
+
+# 5. Run a cold-fill to prime the line (pump only, no heater)
+fth cold-fill --log /tmp/coldfill.csv
+
+# 6. Set up a small drink — 30 mL at 90 °C, 80 % pump, flow-meter volume control
+fth config set --volume-mode flow --desired-temp-c 90 --pump-intensity-pct 80 --volume-ml 30
+
+# 7. Run the drink with live telemetry logging
+fth drink --log /tmp/drink.csv
+```
+
+While the drink runs, you'll see live frames on the terminal:
+```
+t=  1.31s  pump  80.0%  vol   9 mL  T_out  28.1 C  I 8489 mA  P 1774 W
+```
+and a CSV with the full telemetry trace at `/tmp/drink.csv`.
+
+## Critical setup gotcha
+
+The **flow meter has a directional arrow on its housing** — the water must enter from the side opposite the arrow. The illustrations in the vendor's eval-kit manual can be misleading; trust the arrow on the meter itself. A backwards-installed flow meter pumps water correctly but reports zero flow, and the firmware will safety-abort with a `No flow` error after ~10 seconds. See [`documentation/doc/troubleshooting.md`](documentation/doc/troubleshooting.md) if you hit this.
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| [`src/fth_controller/`](src/fth_controller/) | The library. `protocol.py` is the wire format; `decode.py` turns bytes into typed dataclasses; `transport.py` owns the serial port and RX thread; `commands.py` is the high-level `Controller` API; `recipe.py` plays timed config sequences; `cli.py` is the `fth` command-line front-end. |
+| [`documentation/spec/`](documentation/spec/) | The protocol/config/telemetry contract the code is tested against. The first place to look when something on the wire isn't what you expected. |
+| [`documentation/doc/`](documentation/doc/) | End-user manual, dev-setup, how-it-was-made narrative, troubleshooting. Start with [`documentation/doc/usage.md`](documentation/doc/usage.md) for hands-on instructions. |
+| [`tests/`](tests/) | 81 unit tests, no hardware required. `pytest -q` runs them all in <0.05 s. |
+
+## Safety notes
+
+This is mains-powered hardware that heats water to 90 °C+ and draws 8 A peak. Read the vendor's [`Evaluation Kit User Manual v018.pdf`](../FTH%20Controller/Datasheets/Evaluation%20Kit%20User%20Manual%20v018.pdf) before powering it on. Keep a vessel under the spout for every drink/hot-water test. `Ctrl+C` in the `drink` terminal sends an `S` stop immediately.
