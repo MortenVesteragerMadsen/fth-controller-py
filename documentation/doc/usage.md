@@ -134,6 +134,48 @@ Open it in your tool of choice (Excel, Python/pandas, gnuplot) to inspect the tr
 
 `Ctrl+C` in the drink terminal sends an `S` stop frame before exiting. If something looks wrong mid-shot, that's the safe response. Pulling the USB cable also works (the firmware will abort on its own once you re-open).
 
+## 10. Steam (optional, **read warnings first**)
+
+The kit can also generate steam. **Run steam only after** you've successfully completed cold-fill and drink, and after reading the steam safety checklist below.
+
+### Safety checklist (the same the CLI shows when you forget `--yes`)
+
+1. **Steam outlet must be unrestricted.** No brewer, no narrow nozzle, no cap. The eval kit's open PEF tube (without the supplied nozzle attachment) is the correct outlet. Steam vapour expands 1600× — 1 mL of water becomes 1.6 L of steam. Restricting the outlet builds dangerous pressure.
+2. **Steam exits at ~130 °C** (default) with possible superheated water spits. Keep skin and face well clear. Direct the outlet downward into a heat-safe vessel placed at least 20 cm away.
+3. **Set a short duration first.** The firmware default is 60 s of continuous steam. For a first test:
+   ```bash
+   fth config set --steam-timer-s 10
+   ```
+4. **Cold-fill the boiler before steaming** if it might be empty.
+5. **Abort at any time** with `Ctrl+C` in the terminal or `fth stop` from another.
+
+### Two steam modes
+
+| Verb | Opcode | What the firmware does | When to use |
+|---|---|---|---|
+| `fth steam-pump --yes` | `'E'` | Holds steam temperature by modulating **pump-pulse timing**, heater power stays constant. Gentler on the heater. | First steam test. |
+| `fth steam-power --yes` | `'G'` | Holds steam temperature by modulating **heater power**, pump pulse time stays constant. Faster temperature response. | Once you understand pump-mode behaviour. |
+
+Both verbs require an explicit `--yes` flag. Without it the CLI prints the safety checklist and exits without sending anything to the controller.
+
+### First steam test
+
+```bash
+# 1. Cold-fill if needed
+fth cold-fill
+
+# 2. Set a short duration (10 s)
+fth config set --steam-timer-s 10
+
+# 3. Optionally set the steam temperature (130 °C = wet steam, default)
+fth config set --steam-temp-c 130
+
+# 4. Run pump-control steam with telemetry capture
+fth steam-pump --yes --log /tmp/steam.csv
+```
+
+You should see telemetry frames during steam (the firmware emits `'B'` frames just like for drinks). The function ends naturally when `steam_timer` elapses, with a `Function: Abort (ended)` status.
+
 ## CLI reference
 
 ```bash
@@ -148,6 +190,8 @@ fth cold-fill [--log X.csv]   # pump-only fill, no heater
 fth short-fill [--log X.csv]  # 1-second pump pulse
 fth pump <0..1000> [--log]    # ad-hoc pump intensity (per-mille)
 fth drink [--log X.csv]       # heated drink using persisted config
+fth steam-pump --yes [--log]  # steam, pump-pulse control (safety: --yes required)
+fth steam-power --yes [--log] # steam, heater-power control (safety: --yes required)
 fth stop                      # send S abort
 fth run <recipe.json> [--out X.csv]  # play a recipe (timed config sequence)
 ```
@@ -158,6 +202,8 @@ fth run <recipe.json> [--out X.csv]  # play a recipe (timed config sequence)
 --desired-temp-c FLOAT        e.g. 92   → 92.0 °C
 --volume-ml INT               e.g. 30   → 30 mL
 --volume-mode {flow|energy|none}
+--steam-timer-s INT           e.g. 10   → steam duration (firmware stores in 10s units)
+--steam-temp-c INT            e.g. 130  → steam temperature setpoint
 ```
 
 ## Library usage

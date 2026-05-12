@@ -135,6 +135,16 @@ def config_set(
     pump_intensity_pct: Optional[float] = typer.Option(None, "--pump-intensity-pct"),
     desired_temperature_c: Optional[float] = typer.Option(None, "--desired-temp-c"),
     desired_volume_ml: Optional[int] = typer.Option(None, "--volume-ml"),
+    steam_timer_s: Optional[int] = typer.Option(
+        None,
+        "--steam-timer-s",
+        help="Steam duration in seconds (firmware quantum is 10 s; we round to nearest)",
+    ),
+    steam_temperature_c: Optional[int] = typer.Option(
+        None,
+        "--steam-temp-c",
+        help="Steam setpoint °C (130 = wet steam, 140+ overheated). Default firmware value is 130.",
+    ),
     volume_mode: Optional[str] = typer.Option(
         None,
         "--volume-mode",
@@ -149,6 +159,14 @@ def config_set(
         changes["desired_temperature"] = int(round(desired_temperature_c * 10))
     if desired_volume_ml is not None:
         changes["desired_volume_ml"] = int(desired_volume_ml)
+    if steam_timer_s is not None:
+        if not 0 <= steam_timer_s <= 2550:
+            raise typer.BadParameter("--steam-timer-s must be in 0..2550 seconds")
+        changes["steam_timer"] = int(round(steam_timer_s / 10))
+    if steam_temperature_c is not None:
+        if not 0 <= steam_temperature_c <= 255:
+            raise typer.BadParameter("--steam-temp-c must be in 0..255 °C")
+        changes["steam_temperature_c"] = int(steam_temperature_c)
     if not changes and volume_mode is None:
         typer.echo("no fields specified", err=True)
         raise typer.Exit(code=1)
@@ -378,6 +396,82 @@ def short_fill(
     with _make_controller(_require_port(ctx), ctx.obj["baud"]) as fth:
         fth.short_fill()
         typer.echo("short fill ACKed")
+        if log_csv:
+            frames = _capture_until_quiet(fth, log_csv)
+            typer.echo(f"wrote {log_csv} ({frames} frame(s))")
+
+
+_STEAM_SAFETY_CHECKLIST = """\
+=== STEAM SAFETY CHECKLIST — read before running ===
+
+  1. STEAM OUTLET MUST BE UNRESTRICTED. No brewer, no narrow nozzle, no cap.
+     The eval kit's open PEF tube (without the supplied nozzle) is correct.
+     Restricted outputs build dangerous pressure: 1 mL water → 1.6 L steam.
+
+  2. Steam exits at ~130 °C (default) with possible superheated water spit.
+     Keep skin and face clear. Direct the outlet downward into a heat-safe
+     vessel placed at least 20 cm away.
+
+  3. The duration is set by the `steam_timer` config field (default 60 s).
+     For a first test set it to 10 s first:
+         fth config set --steam-timer-s 10
+
+  4. Cold-fill before steaming if the boiler may be empty:
+         fth cold-fill
+
+  5. Abort at any time: Ctrl+C in this terminal, or `fth stop` from another.
+
+Re-run with --yes once you have verified all five points.
+"""
+
+
+def _confirm_steam(yes: bool) -> None:
+    if not yes:
+        typer.echo(_STEAM_SAFETY_CHECKLIST, err=True)
+        raise typer.Exit(code=1)
+
+
+@app.command("steam-pump")
+def steam_pump(
+    ctx: typer.Context,
+    yes: bool = typer.Option(False, "--yes", "-y", help="Confirm you've read the safety checklist"),
+    log_csv: Optional[Path] = _LOG_OPT,
+) -> None:
+    """Start steam in PUMP-CONTROL mode (`'E'`): heater power constant, pump pulses modulated.
+
+    The firmware holds the steam temperature setpoint by adjusting the time
+    between pump pulses. Lower mechanical stress on the heater than power
+    control. Recommended for first steam tests.
+
+    SAFETY: Read the checklist with `fth steam-pump --help` and pass --yes.
+    """
+    _confirm_steam(yes)
+    with _make_controller(_require_port(ctx), ctx.obj["baud"]) as fth:
+        fth.steam_pump_control()
+        typer.echo("steam (pump-control) ACKed")
+        if log_csv:
+            frames = _capture_until_quiet(fth, log_csv)
+            typer.echo(f"wrote {log_csv} ({frames} frame(s))")
+
+
+@app.command("steam-power")
+def steam_power(
+    ctx: typer.Context,
+    yes: bool = typer.Option(False, "--yes", "-y", help="Confirm you've read the safety checklist"),
+    log_csv: Optional[Path] = _LOG_OPT,
+) -> None:
+    """Start steam in POWER-CONTROL mode (`'G'`): pump pulse time constant, heater power modulated.
+
+    The firmware holds the steam temperature setpoint by adjusting element
+    power. Faster response than pump control but with more E-fast / thermal
+    excursion. Try pump-control (`fth steam-pump`) first.
+
+    SAFETY: Read the checklist with `fth steam-power --help` and pass --yes.
+    """
+    _confirm_steam(yes)
+    with _make_controller(_require_port(ctx), ctx.obj["baud"]) as fth:
+        fth.steam_power_control()
+        typer.echo("steam (power-control) ACKed")
         if log_csv:
             frames = _capture_until_quiet(fth, log_csv)
             typer.echo(f"wrote {log_csv} ({frames} frame(s))")
