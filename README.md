@@ -58,3 +58,6 @@ The **flow meter has a directional arrow on its housing** — the water must ent
 ## Safety notes
 
 This is mains-powered hardware that heats water to 90 °C+ and draws 8 A peak. Read the vendor's [`Evaluation Kit User Manual v018.pdf`](../FTH%20Controller/Datasheets/Evaluation%20Kit%20User%20Manual%20v018.pdf) before powering it on. Keep a vessel under the spout for every drink/hot-water test. `Ctrl+C` in the `drink` terminal sends an `S` stop immediately.
+
+## 3d Model for Holder
+The custom 3d printed holder to evaluate the system is avaliable at OnShape: https://cad.onshape.com/documents/4791d074615be0aa1dad5626/w/4ab8939e48a6e9556be89e55/e/33e54971984c5675a45b2f59?renderMode=0&uiState=6a0433448c94df1e033d0a55
