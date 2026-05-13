@@ -164,8 +164,11 @@ Both verbs require an explicit `--yes` flag. Without it the CLI prints the safet
 # 1. Cold-fill if needed
 fth cold-fill
 
-# 2. Set a short duration (10 s)
-fth config set --steam-timer-s 10
+# 2. Set a short duration (10 s) and enable preheat
+#    Preheat warms the 3.5 mL of water already in the chamber to setpoint
+#    BEFORE the pump starts pulsing — eliminates the initial water spray
+#    that otherwise sprays out before the boiler reaches steam temperature.
+fth config set --steam-timer-s 10 --preheat
 
 # 3. Optionally set the steam temperature (130 °C = wet steam, default)
 fth config set --steam-temp-c 130
@@ -175,6 +178,10 @@ fth steam-pump --yes --log /tmp/steam.csv
 ```
 
 You should see telemetry frames during steam (the firmware emits `'B'` frames just like for drinks). The function ends naturally when `steam_timer` elapses, with a `Function: Abort (ended)` status.
+
+### Tuning the preheat delay
+
+If the steam still starts with a brief water phase, the preheat duration may be too short. The preheat time is computed as `(target_temp − current_temp) × multiplier`, where the multiplier lives in `flags` (bits 2–3): default 3.5, also 4.0 / 4.5 / 5.0 selectable. Increasing the multiplier extends preheat. This isn't exposed via a friendly CLI flag yet; for now use `fth config set` to write the raw `flags` byte, or open an issue if you need a `--preheat-multiplier` option.
 
 ## CLI reference
 
@@ -202,6 +209,7 @@ fth run <recipe.json> [--out X.csv]  # play a recipe (timed config sequence)
 --desired-temp-c FLOAT        e.g. 92   → 92.0 °C
 --volume-ml INT               e.g. 30   → 30 mL
 --volume-mode {flow|energy|none}
+--preheat / --no-preheat      preheat the 3.5 mL chamber water before pumping (recommended for steam)
 --steam-timer-s INT           e.g. 10   → steam duration (firmware stores in 10s units)
 --steam-temp-c INT            e.g. 130  → steam temperature setpoint
 ```

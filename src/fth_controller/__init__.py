@@ -7,7 +7,9 @@ from .decode import (
     TelemetryFrame,
     VolumeMode,
     decode_status,
+    get_preheat,
     get_volume_mode,
+    set_preheat,
     set_volume_mode,
 )
 from .protocol import FrameError
@@ -24,7 +26,9 @@ __all__ = [
     "TelemetryFrame",
     "VolumeMode",
     "decode_status",
+    "get_preheat",
     "get_volume_mode",
+    "set_preheat",
     "set_volume_mode",
 ]
 

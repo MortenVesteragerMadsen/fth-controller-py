@@ -246,6 +246,25 @@ def get_volume_mode(config_byte_1: int) -> int:
     return config_byte_1 & 0b11
 
 
+# Preheat — bit 2 of config_byte_1. When set, the firmware heats the 3.5 mL
+# of fluid already in the chamber to setpoint before starting pump pulses.
+# Significantly reduces the initial water-pulsing stage at the start of
+# steam (and to a lesser extent drink) functions. See Instruction set v9.pdf
+# page 6 and Evaluation Kit User Manual v018.pdf page 17.
+
+PREHEAT_BIT = 0b100
+
+
+def set_preheat(config_byte_1: int, enabled: bool) -> int:
+    if enabled:
+        return config_byte_1 | PREHEAT_BIT
+    return config_byte_1 & ~PREHEAT_BIT
+
+
+def get_preheat(config_byte_1: int) -> bool:
+    return bool(config_byte_1 & PREHEAT_BIT)
+
+
 STATUS_OPCODE = b"S"
 
 _FUNCTION_EVENT_LABELS = {

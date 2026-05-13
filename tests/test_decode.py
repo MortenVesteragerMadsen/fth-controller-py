@@ -21,7 +21,9 @@ from fth_controller.decode import (
     decode_status,
     decode_telemetry,
     encode_config,
+    get_preheat,
     get_volume_mode,
+    set_preheat,
     set_volume_mode,
 )
 from fth_controller.protocol import (
@@ -279,3 +281,33 @@ class TestVolumeModeBits:
         assert VolumeMode.from_name("flow") == VolumeMode.FLOW
         with pytest.raises(ValueError):
             VolumeMode.from_name("nonsense")
+
+
+class TestPreheatBits:
+    def test_default_firmware_value_has_preheat_on(self) -> None:
+        # Per Instruction set v9.pdf p5, default config_byte_1 = 126 (0x7E).
+        # Bit 2 = 1, so preheat is on by default in fresh firmware.
+        assert get_preheat(126) is True
+
+    def test_real_observed_value_has_preheat_off(self) -> None:
+        # On 2026-05-12 the live board read back config_byte_1 = 98 = 0x62.
+        # Bit 2 = 0, so preheat had been switched off at some point.
+        assert get_preheat(98) is False
+
+    def test_enable_preserves_other_bits(self) -> None:
+        # 98 → enable preheat → expect 102 = 0b01100110. Other bits unchanged.
+        assert set_preheat(98, True) == 102
+        assert (set_preheat(98, True) & ~0b100) == (98 & ~0b100)
+
+    def test_disable_preserves_other_bits(self) -> None:
+        assert set_preheat(126, False) == 122  # 0b01111010
+        assert (set_preheat(126, False) & ~0b100) == (126 & ~0b100)
+
+    def test_idempotent(self) -> None:
+        assert set_preheat(set_preheat(98, True), True) == set_preheat(98, True)
+        assert set_preheat(set_preheat(126, False), False) == set_preheat(126, False)
+
+    def test_round_trip(self) -> None:
+        for byte in range(256):
+            assert get_preheat(set_preheat(byte, True)) is True
+            assert get_preheat(set_preheat(byte, False)) is False

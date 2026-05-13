@@ -24,7 +24,14 @@ import typer
 
 from . import __version__
 from .commands import CommandError, Controller
-from .decode import VolumeMode, decode_status, get_volume_mode, set_volume_mode
+from .decode import (
+    VolumeMode,
+    decode_status,
+    get_preheat,
+    get_volume_mode,
+    set_preheat,
+    set_volume_mode,
+)
 from .protocol import FrameError
 from .recipe import TELEMETRY_CSV_COLUMNS, Player, Recipe
 
@@ -127,6 +134,7 @@ def config_get(ctx: typer.Context) -> None:
         # Decoded bitfields for config_byte_1.
         vol_mode = VolumeMode.to_name(get_volume_mode(cfg.config_byte_1))
         typer.echo(f"  -> volume mode: {vol_mode}")
+        typer.echo(f"  -> preheat:     {'on' if get_preheat(cfg.config_byte_1) else 'off'}")
 
 
 @config_app.command("set")
@@ -150,6 +158,11 @@ def config_set(
         "--volume-mode",
         help="Volume determination: none (time counter), energy (Q=m·c·dT), flow (physical flow meter)",
     ),
+    preheat: Optional[bool] = typer.Option(
+        None,
+        "--preheat/--no-preheat",
+        help="Heat the 3.5 mL of chamber water to setpoint before starting pump pulses. Eliminates the initial water spray on steam-pump.",
+    ),
 ) -> None:
     """Update selected config fields (read-modify-write)."""
     changes: dict[str, int] = {}
@@ -167,13 +180,17 @@ def config_set(
         if not 0 <= steam_temperature_c <= 255:
             raise typer.BadParameter("--steam-temp-c must be in 0..255 °C")
         changes["steam_temperature_c"] = int(steam_temperature_c)
-    if not changes and volume_mode is None:
+    if not changes and volume_mode is None and preheat is None:
         typer.echo("no fields specified", err=True)
         raise typer.Exit(code=1)
     with _make_controller(_require_port(ctx), ctx.obj["baud"]) as fth:
-        if volume_mode is not None:
+        if volume_mode is not None or preheat is not None:
             current = fth.read_config()
-            new_byte = set_volume_mode(current.config_byte_1, VolumeMode.from_name(volume_mode))
+            new_byte = current.config_byte_1
+            if volume_mode is not None:
+                new_byte = set_volume_mode(new_byte, VolumeMode.from_name(volume_mode))
+            if preheat is not None:
+                new_byte = set_preheat(new_byte, preheat)
             changes["config_byte_1"] = new_byte
         updated = fth.update_config(**changes)
         typer.echo("ok; new config:")
@@ -182,6 +199,10 @@ def config_set(
         if volume_mode is not None:
             typer.echo(
                 f"  -> volume mode: {VolumeMode.to_name(get_volume_mode(updated.config_byte_1))}"
+            )
+        if preheat is not None:
+            typer.echo(
+                f"  -> preheat:     {'on' if get_preheat(updated.config_byte_1) else 'off'}"
             )
 
 
