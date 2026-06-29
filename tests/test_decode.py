@@ -15,6 +15,7 @@ from fth_controller.decode import (
     TELEMETRY_PAYLOAD_LEN,
     ConfigBlock,
     StatusFrame,
+    SteamPowerTrack,
     TelemetryFrame,
     VolumeMode,
     decode_config,
@@ -22,8 +23,10 @@ from fth_controller.decode import (
     decode_telemetry,
     encode_config,
     get_preheat,
+    get_steam_power_track,
     get_volume_mode,
     set_preheat,
+    set_steam_power_track,
     set_volume_mode,
 )
 from fth_controller.protocol import (
@@ -311,3 +314,58 @@ class TestPreheatBits:
         for byte in range(256):
             assert get_preheat(set_preheat(byte, True)) is True
             assert get_preheat(set_preheat(byte, False)) is False
+
+
+class TestSteamPowerTrackBits:
+    def test_real_observed_value_is_both_tracks(self) -> None:
+        # Live unit on 2026-05-12 read config_byte_1 = 98 = 0b01100010.
+        # Bits 3-4 = 00 = both tracks = "high" intensity.
+        assert get_steam_power_track(98) == SteamPowerTrack.BOTH
+        assert SteamPowerTrack.to_name(get_steam_power_track(98)) == "high"
+
+    def test_default_firmware_is_both_tracks(self) -> None:
+        # Instruction set v9.pdf p5: config_byte_1 default = 126 (0b01111110).
+        # Bits 3-4 = 11 = "both tracks" per the datasheet, semantically high.
+        assert SteamPowerTrack.to_name(get_steam_power_track(126)) == "high"
+
+    def test_set_low_preserves_other_bits(self) -> None:
+        # 98 = 0b01100010. Set track to LOW (bits = 01) → expect 0b01101010 = 106.
+        result = set_steam_power_track(98, SteamPowerTrack.LOW_TRACK)
+        assert result == 0b01101010
+        # Bits outside 3-4 unchanged.
+        assert (result & ~0b11000) == (98 & ~0b11000)
+
+    def test_set_mid_preserves_other_bits(self) -> None:
+        # 98 → mid (bits = 10) → 0b01110010 = 114.
+        result = set_steam_power_track(98, SteamPowerTrack.HIGH_TRACK)
+        assert result == 0b01110010
+        assert (result & ~0b11000) == (98 & ~0b11000)
+
+    def test_round_trip(self) -> None:
+        for byte in range(256):
+            for track in (SteamPowerTrack.BOTH, SteamPowerTrack.LOW_TRACK, SteamPowerTrack.HIGH_TRACK):
+                assert get_steam_power_track(set_steam_power_track(byte, track)) == track
+
+    def test_name_round_trip(self) -> None:
+        for name in ("low", "mid", "high"):
+            track = SteamPowerTrack.from_name(name)
+            assert SteamPowerTrack.to_name(track) == name
+
+    def test_case_insensitive(self) -> None:
+        assert SteamPowerTrack.from_name("LOW") == SteamPowerTrack.LOW_TRACK
+        assert SteamPowerTrack.from_name("High") == SteamPowerTrack.BOTH
+
+    def test_unknown_name_rejected(self) -> None:
+        with pytest.raises(ValueError):
+            SteamPowerTrack.from_name("max")
+
+    def test_setting_does_not_affect_volume_mode_or_preheat(self) -> None:
+        # Start with config_byte_1 = 0b01100110 (flow mode + preheat on).
+        # Change track without touching the other bits.
+        original = 0b01100110
+        assert get_volume_mode(original) == VolumeMode.FLOW
+        assert get_preheat(original) is True
+        result = set_steam_power_track(original, SteamPowerTrack.LOW_TRACK)
+        assert get_volume_mode(result) == VolumeMode.FLOW
+        assert get_preheat(result) is True
+        assert get_steam_power_track(result) == SteamPowerTrack.LOW_TRACK

@@ -25,11 +25,14 @@ import typer
 from . import __version__
 from .commands import CommandError, Controller
 from .decode import (
+    SteamPowerTrack,
     VolumeMode,
     decode_status,
     get_preheat,
+    get_steam_power_track,
     get_volume_mode,
     set_preheat,
+    set_steam_power_track,
     set_volume_mode,
 )
 from .protocol import FrameError
@@ -133,8 +136,10 @@ def config_get(ctx: typer.Context) -> None:
             typer.echo(f"{f.name}: {_display_value(f.name, getattr(cfg, f.name))}")
         # Decoded bitfields for config_byte_1.
         vol_mode = VolumeMode.to_name(get_volume_mode(cfg.config_byte_1))
-        typer.echo(f"  -> volume mode: {vol_mode}")
-        typer.echo(f"  -> preheat:     {'on' if get_preheat(cfg.config_byte_1) else 'off'}")
+        track = SteamPowerTrack.to_name(get_steam_power_track(cfg.config_byte_1))
+        typer.echo(f"  -> volume mode:       {vol_mode}")
+        typer.echo(f"  -> preheat:           {'on' if get_preheat(cfg.config_byte_1) else 'off'}")
+        typer.echo(f"  -> steam power track: {track}  (low=min, mid, high=max intensity)")
 
 
 @config_app.command("set")
@@ -163,6 +168,11 @@ def config_set(
         "--preheat/--no-preheat",
         help="Heat the 3.5 mL of chamber water to setpoint before starting pump pulses. Eliminates the initial water spray on steam-pump.",
     ),
+    steam_power_track: Optional[str] = typer.Option(
+        None,
+        "--steam-power-track",
+        help="Heater track selection for steam: low (min), mid, or high (max). Biggest single steam-power lever.",
+    ),
 ) -> None:
     """Update selected config fields (read-modify-write)."""
     changes: dict[str, int] = {}
@@ -180,17 +190,24 @@ def config_set(
         if not 0 <= steam_temperature_c <= 255:
             raise typer.BadParameter("--steam-temp-c must be in 0..255 °C")
         changes["steam_temperature_c"] = int(steam_temperature_c)
-    if not changes and volume_mode is None and preheat is None:
+    bits_to_modify = (
+        volume_mode is not None or preheat is not None or steam_power_track is not None
+    )
+    if not changes and not bits_to_modify:
         typer.echo("no fields specified", err=True)
         raise typer.Exit(code=1)
     with _make_controller(_require_port(ctx), ctx.obj["baud"]) as fth:
-        if volume_mode is not None or preheat is not None:
+        if bits_to_modify:
             current = fth.read_config()
             new_byte = current.config_byte_1
             if volume_mode is not None:
                 new_byte = set_volume_mode(new_byte, VolumeMode.from_name(volume_mode))
             if preheat is not None:
                 new_byte = set_preheat(new_byte, preheat)
+            if steam_power_track is not None:
+                new_byte = set_steam_power_track(
+                    new_byte, SteamPowerTrack.from_name(steam_power_track)
+                )
             changes["config_byte_1"] = new_byte
         updated = fth.update_config(**changes)
         typer.echo("ok; new config:")
@@ -198,11 +215,15 @@ def config_set(
             typer.echo(f"  {k}: {_display_value(k, getattr(updated, k))}")
         if volume_mode is not None:
             typer.echo(
-                f"  -> volume mode: {VolumeMode.to_name(get_volume_mode(updated.config_byte_1))}"
+                f"  -> volume mode:       {VolumeMode.to_name(get_volume_mode(updated.config_byte_1))}"
             )
         if preheat is not None:
             typer.echo(
-                f"  -> preheat:     {'on' if get_preheat(updated.config_byte_1) else 'off'}"
+                f"  -> preheat:           {'on' if get_preheat(updated.config_byte_1) else 'off'}"
+            )
+        if steam_power_track is not None:
+            typer.echo(
+                f"  -> steam power track: {SteamPowerTrack.to_name(get_steam_power_track(updated.config_byte_1))}"
             )
 
 
@@ -452,10 +473,29 @@ def _confirm_steam(yes: bool) -> None:
         raise typer.Exit(code=1)
 
 
+_TRACK_OPT = typer.Option(
+    None,
+    "--track",
+    help="One-shot heater-track override for this run: low (min), mid, high (max). Writes config and runs in a single step.",
+)
+
+
+def _apply_track_override(fth: Controller, track: Optional[str]) -> None:
+    if track is None:
+        return
+    current = fth.read_config()
+    new_byte = set_steam_power_track(current.config_byte_1, SteamPowerTrack.from_name(track))
+    if new_byte == current.config_byte_1:
+        return
+    fth.update_config(config_byte_1=new_byte)
+    typer.echo(f"track set to {track} (config_byte_1 → {new_byte})")
+
+
 @app.command("steam-pump")
 def steam_pump(
     ctx: typer.Context,
     yes: bool = typer.Option(False, "--yes", "-y", help="Confirm you've read the safety checklist"),
+    track: Optional[str] = _TRACK_OPT,
     log_csv: Optional[Path] = _LOG_OPT,
 ) -> None:
     """Start steam in PUMP-CONTROL mode (`'E'`): heater power constant, pump pulses modulated.
@@ -464,10 +504,15 @@ def steam_pump(
     between pump pulses. Lower mechanical stress on the heater than power
     control. Recommended for first steam tests.
 
+    With `--track low/mid/high` the heater track is set before triggering
+    steam (persists to EEPROM). Use to scan steam power without two
+    commands.
+
     SAFETY: Read the checklist with `fth steam-pump --help` and pass --yes.
     """
     _confirm_steam(yes)
     with _make_controller(_require_port(ctx), ctx.obj["baud"]) as fth:
+        _apply_track_override(fth, track)
         fth.steam_pump_control()
         typer.echo("steam (pump-control) ACKed")
         if log_csv:
@@ -479,6 +524,7 @@ def steam_pump(
 def steam_power(
     ctx: typer.Context,
     yes: bool = typer.Option(False, "--yes", "-y", help="Confirm you've read the safety checklist"),
+    track: Optional[str] = _TRACK_OPT,
     log_csv: Optional[Path] = _LOG_OPT,
 ) -> None:
     """Start steam in POWER-CONTROL mode (`'G'`): pump pulse time constant, heater power modulated.
@@ -487,10 +533,14 @@ def steam_power(
     power. Faster response than pump control but with more E-fast / thermal
     excursion. Try pump-control (`fth steam-pump`) first.
 
+    With `--track low/mid/high` the heater track is set before triggering
+    steam (persists to EEPROM).
+
     SAFETY: Read the checklist with `fth steam-power --help` and pass --yes.
     """
     _confirm_steam(yes)
     with _make_controller(_require_port(ctx), ctx.obj["baud"]) as fth:
+        _apply_track_override(fth, track)
         fth.steam_power_control()
         typer.echo("steam (power-control) ACKed")
         if log_csv:

@@ -4,12 +4,15 @@ from .commands import CommandError, Controller
 from .decode import (
     ConfigBlock,
     StatusFrame,
+    SteamPowerTrack,
     TelemetryFrame,
     VolumeMode,
     decode_status,
     get_preheat,
+    get_steam_power_track,
     get_volume_mode,
     set_preheat,
+    set_steam_power_track,
     set_volume_mode,
 )
 from .protocol import FrameError
@@ -25,10 +28,13 @@ __all__ = [
     "StatusFrame",
     "TelemetryFrame",
     "VolumeMode",
+    "SteamPowerTrack",
     "decode_status",
     "get_preheat",
+    "get_steam_power_track",
     "get_volume_mode",
     "set_preheat",
+    "set_steam_power_track",
     "set_volume_mode",
 ]
 

@@ -183,6 +183,40 @@ You should see telemetry frames during steam (the firmware emits `'B'` frames ju
 
 If the steam still starts with a brief water phase, the preheat duration may be too short. The preheat time is computed as `(target_temp − current_temp) × multiplier`, where the multiplier lives in `flags` (bits 2–3): default 3.5, also 4.0 / 4.5 / 5.0 selectable. Increasing the multiplier extends preheat. This isn't exposed via a friendly CLI flag yet; for now use `fth config set` to write the raw `flags` byte, or open an issue if you need a `--preheat-multiplier` option.
 
+### Controlling steam intensity
+
+Four levers, from coarsest to finest:
+
+1. **Heater track selection** (`--steam-power-track`): which heating tracks fire. Biggest single knob — switches the available wattage class.
+   - `low` — low-power track only (min intensity, ≈400 W on a 1200 W unit)
+   - `mid` — high-power track only (mid intensity, ≈800 W on a 1200 W unit)
+   - `high` — both tracks (max intensity, full kit wattage; this is the firmware default)
+2. **Steam temperature setpoint** (`--steam-temp-c`): 105 = barely-boiling wet steam, 130 = wet steam (default), 140+ = superheated/dry.
+3. **Duration** (`--steam-timer-s`): firmware quantum 10 s, default 60 s.
+4. **Steam mode**: `fth steam-pump` ('E') is gentler on the heater than `fth steam-power` ('G'); start with pump-control.
+
+### Gentle steam
+
+```bash
+fth config set --steam-power-track low --steam-temp-c 110 --steam-timer-s 10 --preheat
+fth config get | grep -E "steam|preheat|track"
+fth steam-pump --yes --log /tmp/steam-gentle.csv
+```
+
+### Power sweep (characterise the envelope)
+
+The `--track` flag on the steam verbs lets you change tracks per-run without two commands:
+
+```bash
+fth config set --steam-temp-c 130 --steam-timer-s 10 --preheat
+
+fth steam-pump --yes --track low  --log /tmp/steam-low.csv
+fth steam-pump --yes --track mid  --log /tmp/steam-mid.csv
+fth steam-pump --yes --track high --log /tmp/steam-high.csv
+```
+
+Each run logs telemetry to its own CSV; compare `mains_power_w`, `output_temperature_c`, and steam delivery visually to characterise your kit's steam envelope.
+
 ## CLI reference
 
 ```bash
@@ -197,8 +231,8 @@ fth cold-fill [--log X.csv]   # pump-only fill, no heater
 fth short-fill [--log X.csv]  # 1-second pump pulse
 fth pump <0..1000> [--log]    # ad-hoc pump intensity (per-mille)
 fth drink [--log X.csv]       # heated drink using persisted config
-fth steam-pump --yes [--log]  # steam, pump-pulse control (safety: --yes required)
-fth steam-power --yes [--log] # steam, heater-power control (safety: --yes required)
+fth steam-pump --yes [--track LMH] [--log]   # steam, pump-pulse control (safety: --yes required)
+fth steam-power --yes [--track LMH] [--log]  # steam, heater-power control (safety: --yes required)
 fth stop                      # send S abort
 fth run <recipe.json> [--out X.csv]  # play a recipe (timed config sequence)
 ```
@@ -210,6 +244,7 @@ fth run <recipe.json> [--out X.csv]  # play a recipe (timed config sequence)
 --volume-ml INT               e.g. 30   → 30 mL
 --volume-mode {flow|energy|none}
 --preheat / --no-preheat      preheat the 3.5 mL chamber water before pumping (recommended for steam)
+--steam-power-track {low|mid|high}    heater track selection — biggest steam-power lever
 --steam-timer-s INT           e.g. 10   → steam duration (firmware stores in 10s units)
 --steam-temp-c INT            e.g. 130  → steam temperature setpoint
 ```

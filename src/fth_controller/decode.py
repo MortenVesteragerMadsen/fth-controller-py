@@ -265,6 +265,74 @@ def get_preheat(config_byte_1: int) -> bool:
     return bool(config_byte_1 & PREHEAT_BIT)
 
 
+# Steam heater track selection — bits 3-4 of config_byte_1.
+#
+# Per Instruction set v9.pdf page 6 the FTH MkII has two heater tracks
+# (e.g. 800 W + 400 W on a 1200 W unit). Selecting which track(s) fire
+# during steam scales the available power:
+#
+#   bits = 00 → both tracks    → max power class  (CLI: "high")
+#   bits = 01 → low-power only → min power class  (CLI: "low")
+#   bits = 10 → high-power     → mid power class  (CLI: "mid")
+#   bits = 11 → both tracks    → max (datasheet says same as 00)
+#
+# The CLI surface is named by *semantic power level* (low/mid/high)
+# rather than by which physical track, since users care about how
+# intense the steam is, not the firmware's internal track labels.
+
+STEAM_TRACK_MASK = 0b11000   # bits 3-4 of config_byte_1
+STEAM_TRACK_SHIFT = 3
+
+
+class SteamPowerTrack:
+    """Steam heater track selection — bits 3-4 of config_byte_1.
+
+    Values match the firmware encoding (see config-fields.md). The class
+    methods translate to/from the user-facing CLI names ("low" / "mid" /
+    "high"), which are ranked by *steam intensity*.
+    """
+
+    BOTH = 0b00         # max steam power — both tracks
+    LOW_TRACK = 0b01    # min steam power — low-power track only
+    HIGH_TRACK = 0b10   # mid steam power — high-power track only
+    BOTH_ALT = 0b11     # max steam power — datasheet says same as 00
+
+    _NAME_TO_VALUE = {
+        "low": LOW_TRACK,   # min intensity
+        "mid": HIGH_TRACK,  # middle intensity
+        "high": BOTH,       # max intensity
+    }
+    _VALUE_TO_NAME = {
+        LOW_TRACK: "low",
+        HIGH_TRACK: "mid",
+        BOTH: "high",
+        BOTH_ALT: "high",   # firmware-equivalent to BOTH
+    }
+
+    @classmethod
+    def from_name(cls, name: str) -> int:
+        try:
+            return cls._NAME_TO_VALUE[name.lower()]
+        except KeyError as e:
+            raise ValueError(
+                f"unknown steam power track {name!r}; choose one of "
+                f"{sorted(cls._NAME_TO_VALUE)}"
+            ) from e
+
+    @classmethod
+    def to_name(cls, value: int) -> str:
+        return cls._VALUE_TO_NAME.get(value & 0b11, f"unknown(0b{value:02b})")
+
+
+def set_steam_power_track(config_byte_1: int, track: int) -> int:
+    """Return `config_byte_1` with bits 3-4 replaced by `track`."""
+    return (config_byte_1 & ~STEAM_TRACK_MASK) | ((track & 0b11) << STEAM_TRACK_SHIFT)
+
+
+def get_steam_power_track(config_byte_1: int) -> int:
+    return (config_byte_1 >> STEAM_TRACK_SHIFT) & 0b11
+
+
 STATUS_OPCODE = b"S"
 
 _FUNCTION_EVENT_LABELS = {
