@@ -19,6 +19,7 @@ from fth_controller.decode import (
     TelemetryFrame,
     VolumeMode,
     decode_config,
+    decode_flow_meter_pulses,
     decode_status,
     decode_telemetry,
     encode_config,
@@ -97,7 +98,7 @@ SET_CONFIG_EXPECTED = ConfigBlock(
     p_gain=26,
     i_gain=1,
     d_gain=38,
-    delta_time=8,
+    flow_meter_pulses=8,
     epsilon_i=1,
     lower_pump_limit=550,
     flags=0,
@@ -126,7 +127,7 @@ SET_CONFIG_PAYLOAD = (
     b"1A"          # p_gain = 26
     b"01"          # i_gain = 1
     b"26"          # d_gain = 38
-    b"08"          # delta_time = 8
+    b"08"          # flow_meter_pulses = 8 (PDF: "Delta time")
     b"01"          # epsilon_i = 1
     b"0226"        # lower_pump_limit = 550
     b"00"          # flags = 0
@@ -193,6 +194,21 @@ class TestConfigDecode:
         assert decoded == SET_CONFIG_EXPECTED
         assert decoded.pump_intensity_pct == 65.0
         assert decoded.desired_temperature_c == 95.0
+
+    def test_decode_live_board_capture(self) -> None:
+        # 'c' reply captured 2026-12-03 from a board with firmware 01D501080000.
+        raw = b"c66028A007803B600C8200A56790101F42096320650120267231E320226"
+        cfg = decode_config(raw)
+        assert cfg.flow_meter_pulses == 121
+        assert cfg.flow_meter_pulses_per_ml == 2.1
+        assert cfg.power == 80
+        assert encode_config(cfg)[2:] == raw[1:]
+
+    @pytest.mark.parametrize(
+        "raw, expected", [(8, 8.0), (100, 100.0), (101, 0.1), (112, 1.2), (199, 9.9)]
+    )
+    def test_flow_meter_pulses_scaling(self, raw: int, expected: float) -> None:
+        assert decode_flow_meter_pulses(raw) == expected
 
     def test_wrong_opcode_rejected(self) -> None:
         bad = b"X" + b"0" * 58

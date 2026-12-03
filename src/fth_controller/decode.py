@@ -128,14 +128,14 @@ class ConfigBlock:
     p_gain: int                  # 5:  u8, 100 = 1.0
     i_gain: int                  # 6:  u8, 100 = 0.1
     d_gain: int                  # 7:  u8, 100 = 1.0
-    delta_time: int              # 8:  u8, 100 = 1.0 s
+    flow_meter_pulses: int       # 8:  u8, pulses/mL, see flow_meter_pulses_per_ml (PDF: "Delta time")
     epsilon_i: int               # 9:  u8
     lower_pump_limit: int        # 10: u16, 0.1 %
     flags: int                   # 11: u8 bitfield
     steam_temperature_c: int     # 12: u8, °C
     frequency: int               # 13: u8, mains Hz (read-only)
     steam_timer: int             # 14: u8, ×10 s
-    power: int                   # 15: u8
+    power: int                   # 15: u8, % (0..100)
     p_gain_2: int                # 16: u8
     i_gain_2: int                # 17: u8
     d_gain_2: int                # 18: u8
@@ -152,13 +152,27 @@ class ConfigBlock:
     def desired_temperature_c(self) -> float:
         return self.desired_temperature / 10.0
 
+    @property
+    def flow_meter_pulses_per_ml(self) -> float:
+        return decode_flow_meter_pulses(self.flow_meter_pulses)
+
+
+def decode_flow_meter_pulses(raw: int) -> float:
+    """Convert raw config field 8 to flow-meter pulses per mL.
+
+    Matches the vendor software (ConfigForm.cs:337-349): raw values above 100
+    are tenths offset by 100 (121 = 2.1), others are whole pulses/mL. The
+    instruction-set PDF still documents this field as the PID "Delta time".
+    """
+    return (raw - 100) / 10.0 if raw > 100 else float(raw)
+
 
 # Field decode plan: (index, is_uint16). u16 fields are big-endian (matches C#
 # DecodeConfig and the Set-Config example in Instruction set v9.pdf p4).
 _CONFIG_LAYOUT = [
     (0, False),                  # config byte 1 (u8)
     *[(i, True) for i in range(1, 5)],   # pump intensity, desired vol, desired temp, input temp (u16)
-    *[(i, False) for i in range(5, 10)], # P, I, D, Δt, εI (u8)
+    *[(i, False) for i in range(5, 10)], # P, I, D, flow-meter pulses, εI (u8)
     (10, True),                  # lower pump limit (u16)
     *[(i, False) for i in range(11, 22)], # flags ... drink 2 pump intensity (u8)
     (22, True),                  # pump intensity 2 (u16)

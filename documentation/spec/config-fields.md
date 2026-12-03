@@ -16,14 +16,14 @@ Indices match `ConfigList[i]` in the decompiled `FTH_Controller_main.cs` and the
 | 5 | P (PID #1) | u8 | 100 = 1.0 | 0-255 | 44 | |
 | 6 | I (PID #1) | u8 | 100 = 0.1 | 0-255 | 86 | i.e. 1 unit = 0.001 |
 | 7 | D (PID #1) | u8 | 100 = 1.0 | 0-255 | 20 | |
-| 8 | Delta time (PID #1) | u8 | 100 = 1.0 s | 0-255 | 8 | |
+| 8 | Flow-meter pulses (`flow_meter_pulses`) | u8 | pulses/mL: raw > 100 = (raw − 100) / 10, else raw | 0-255 | 112 (vendor SW) | The PDF calls this "Delta time" (100 = 1.0 s, default 8); see below |
 | 9 | Epsilon I | u8 | 100 = 100 | 0-255 | 1 | I-term clamp |
 | 10 | Lower pump limit | u16 | 0.1 % | 0-1000 | 500 | floor for PID-driven pump output |
 | 11 | Flags | u8 | bitfield | 0-255 | 0 | b2-3 = preheat multiplier, b4 = 25 Hz pump (see below) |
 | 12 | Steam temperature | u8 | °C | 0-255 | 130 | |
 | 13 | Frequency | u8 | 50/60 (read only) | — | 255 | mains frequency probe |
 | 14 | Steam timer | u8 | ×10 s | 0-255 | 6 | so default = 60 s |
-| 15 | Power | u8 | 0-255 | — | 255 | heater power cap |
+| 15 | Power | u8 | 1 = 1 % | 0-100 | 90 (vendor SW) | The PDF lists 0-255, default 255; see below |
 | 16 | P (PID #2) | u8 | 100 = 1.0 | 0-255 | 16 | for `'H'` drink-2 mode |
 | 17 | I (PID #2) | u8 | 100 = 0.1 | 0-255 | 2 | |
 | 18 | D (PID #2) | u8 | 100 = 1.0 | 0-255 | 165 | |
@@ -31,6 +31,15 @@ Indices match `ConfigList[i]` in the decompiled `FTH_Controller_main.cs` and the
 | 20 | E-fast limit | u8 | ×10 | 0-255 | 30 | E-fast = fast-response heating element |
 | 21 | Drink 2 pump intensity | u8 | 1 = 1 % | 0-100 | 50 | listed as "Spare4" on the read-side table |
 | 22 | Pump intensity (2nd) | u16 | 0.1 % | 0-1000 | 725 | secondary pump setpoint (drink-2 / second stage) |
+
+## Fields where the PDF and the vendor software disagree
+
+`Instruction set v9.pdf` page 5 is out of date for two fields. We follow the vendor software (`ConfigForm.cs`), and the values read from a live board on 2026-12-03 (firmware reply `01D501080000`) fit it:
+
+- **Field 8** is shown by the vendor software as "Flow meter pulses/ml", not the PID delta time. That board holds `121` = 2.1 pulses/mL. Do not write the PDF default of `8`: it would be read as 8 pulses/mL and throw off volume dosing.
+- **Field 15** is capped at 100 by the vendor software and shown as "Power" without a unit. We read it as a percentage (inferred from the 1–100 range). That board holds `80`.
+
+The same board has bit 5 of `Flags` set (`32`), which the PDF lists as spare. Its meaning is unknown; preserve it.
 
 ## Config byte 1 (field #0) bit layout
 

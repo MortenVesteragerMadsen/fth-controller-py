@@ -27,6 +27,7 @@ from .commands import CommandError, Controller
 from .decode import (
     SteamPowerTrack,
     VolumeMode,
+    decode_flow_meter_pulses,
     decode_status,
     get_preheat,
     get_steam_power_track,
@@ -58,6 +59,10 @@ def _display_value(field_name: str, value: int) -> str:
         return f"{value} (°C)"
     if field_name == "desired_volume_ml":
         return f"{value} (mL)"
+    if field_name == "flow_meter_pulses":
+        return f"{value} ({decode_flow_meter_pulses(value):.1f} pulses/mL)"
+    if field_name == "power" and value <= 100:
+        return f"{value} ({value} %)"
     return str(value)
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)

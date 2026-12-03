@@ -1,0 +1,30 @@
+New FTH controller - settings as delivered, read 2026-12-03 before any change
+Firmware reply: 01D501080000   baud: 9600
+raw config reply: c66028A007803B600C8200A56790101F42096320650120267231E320226
+
+config_byte_1: 102
+pump_intensity: 650 (65.0 %)
+desired_volume_ml: 120 (mL)
+desired_temperature: 950 (95.0 °C)
+input_temperature: 200 (20.0 °C)
+p_gain: 32
+i_gain: 10
+d_gain: 86
+flow_meter_pulses: 121 (2.1 pulses/mL)
+epsilon_i: 1
+lower_pump_limit: 500 (50.0 %)
+flags: 32
+steam_temperature_c: 150 (°C)
+frequency: 50
+steam_timer: 6 (60 s)
+power: 80 (80 %)
+p_gain_2: 18
+i_gain_2: 2
+d_gain_2: 103
+pump_pulse_time: 35 (350 ms)
+e_fast_limit: 30 (300)
+drink_2_pump_intensity: 50 (50 %)
+pump_intensity_2: 550 (55.0 %)
+
+Note: the vendor Windows software treats field 8 ("Delta time" in the PDF) as flow-meter pulses/mL: 121 = (121-100)/10 = 2.1
+Note: the vendor Windows software treats power (field 15) as a percentage (max 100)
