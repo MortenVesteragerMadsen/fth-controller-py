@@ -18,7 +18,7 @@ pip install -e ".[dev]"
 
 ## 2. Hook up the kit
 
-Follow the vendor's [`Evaluation Kit User Manual v018.pdf`](../../../FTH%20Controller/Datasheets/Evaluation%20Kit%20User%20Manual%20v018.pdf) for wiring, water connections, and safety. Critical points:
+Follow the vendor's `Evaluation Kit User Manual v018.pdf` for wiring, water connections, and safety. Critical points:
 
 - **All electronics are at mains potential** — keep them on an insulated base.
 - **Protective Earth must be connected** to mains PE.

@@ -10,5 +10,6 @@ venv/
 dist/
 build/
 *.csv
+!hardware-tests/logs/*.csv
 captures/
 .DS_Store

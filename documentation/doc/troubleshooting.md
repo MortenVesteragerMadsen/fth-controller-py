@@ -15,7 +15,7 @@
 
 ## "No flow" error on every drink
 
-**By far the most common cause: the flow meter is installed backwards.** The Sysko flow meter has a small **directional arrow** etched into its plastic housing. Water must enter from the side *opposite* the arrow — the arrow shows the *outlet* direction. The illustrations in the vendor's [`Evaluation Kit User Manual v018.pdf`](../../../FTH%20Controller/Datasheets/Evaluation%20Kit%20User%20Manual%20v018.pdf) can be ambiguous on which way the meter goes between pump and heater; **trust the arrow on the housing**, not the picture.
+**By far the most common cause: the flow meter is installed backwards.** The Sysko flow meter has a small **directional arrow** etched into its plastic housing. Water must enter from the side *opposite* the arrow — the arrow shows the *outlet* direction. The illustrations in the vendor's `Evaluation Kit User Manual v018.pdf` can be ambiguous on which way the meter goes between pump and heater; **trust the arrow on the housing**, not the picture.
 
 Symptoms when installed backwards:
 - Pump runs and visibly moves water (cold-fill works fine)

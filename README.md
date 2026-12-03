@@ -4,6 +4,15 @@ Python library and CLI for driving the **Ferro Techniek FTH MkII** coffee-machin
 
 Verified on real hardware: serial framing, version query, config read/write, cold-fill, drink with temperature control and flow-meter-driven volume dosing, telemetry capture at ~10 Hz, status/error frame decoding.
 
+## Tested hardware
+
+| Version | Firmware | Status |
+|---|---|---|
+| **FTH2-HP** (FTH-II, high pressure) | `01D501080000` | **Tested and working, 3 December 2026:** settings, cold-fill, hot water and steam. Do not use `fth pump` |
+| FTH MkII evaluation kit | not recorded | Tested 12 May 2026: settings, cold-fill and hot water |
+
+Results, logs, known limits and test scripts are in [`hardware-tests/`](hardware-tests/README.md). Read them before heating anything.
+
 ## Quickstart
 
 ```bash
@@ -53,13 +62,25 @@ The **flow meter has a directional arrow on its housing** — the water must ent
 | [`src/fth_controller/`](src/fth_controller/) | The library. `protocol.py` is the wire format; `decode.py` turns bytes into typed dataclasses; `transport.py` owns the serial port and RX thread; `commands.py` is the high-level `Controller` API; `recipe.py` plays timed config sequences; `cli.py` is the `fth` command-line front-end. |
 | [`documentation/spec/`](documentation/spec/) | The protocol/config/telemetry contract the code is tested against. The first place to look when something on the wire isn't what you expected. |
 | [`documentation/doc/`](documentation/doc/) | End-user manual, dev-setup, how-it-was-made narrative, troubleshooting. Start with [`documentation/doc/usage.md`](documentation/doc/usage.md) for hands-on instructions. |
-| [`tests/`](tests/) | 81 unit tests, no hardware required. `pytest -q` runs them all in <0.05 s. |
+| [`hardware-tests/`](hardware-tests/README.md) | Live test results, telemetry logs and scripts with automatic stops. |
+| [`tests/`](tests/) | 102 unit tests, no hardware required. `pytest -q` runs them all in <0.05 s. |
+
+## Vendor files (not included)
+
+The vendor's manuals and software are proprietary, so they are not in this repo. The code does not need them to run. Keep these from the kit's USB stick at hand:
+
+| File | What for |
+|---|---|
+| `Evaluation Kit User Manual v018.pdf` | Wiring, water connections and safety. **Read before powering on** |
+| `122037XX FTH MkII HP Customer Data Sheet.19.pdf` | Limits for the high-pressure heater |
+| `Instruction set v9.pdf`, `Protocol - v2.pdf` | Only for changing the protocol code. Known errors are listed in [`config-fields.md`](documentation/spec/config-fields.md) and [`protocol-v2-notes.md`](documentation/spec/protocol-v2-notes.md) |
+| `FTH Controller Standalone.exe` | Optional Windows program for cross-checking |
 
 ## Safety notes
 
 > **Warning: do not use `fth pump` on firmware `01D501080000`.** That board never replied to the pump command (`P`), so the pump may start even though `fth` reports an error. We could not confirm that `fth stop` switches it off again. Use `fth cold-fill` to move water without heat; it ends by itself after about 6 seconds. Check your version with `fth scan`, and keep the mains plug within reach.
 
-This is mains-powered hardware that heats water to 90 °C+ and draws 8 A peak. Read the vendor's [`Evaluation Kit User Manual v018.pdf`](../FTH%20Controller/Datasheets/Evaluation%20Kit%20User%20Manual%20v018.pdf) before powering it on. Keep a vessel under the spout for every drink/hot-water test. `Ctrl+C` in the `drink` terminal sends an `S` stop immediately.
+This is mains-powered hardware that heats water to 90 °C+ and draws 8 A peak. Read the vendor's `Evaluation Kit User Manual v018.pdf` before powering it on. Keep a vessel under the spout for every drink/hot-water test. `Ctrl+C` sends a stop only while `fth drink --log <file>` is running. Without `--log` the command returns at once, so use `fth stop`.
 
 ## 3d Model for Holder
 The custom 3d printed holder to evaluate the system is avaliable at OnShape: https://cad.onshape.com/documents/4791d074615be0aa1dad5626/w/4ab8939e48a6e9556be89e55/e/33e54971984c5675a45b2f59?renderMode=0&uiState=6a0433448c94df1e033d0a55

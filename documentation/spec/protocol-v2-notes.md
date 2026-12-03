@@ -40,7 +40,7 @@ if checksum in (0x02, 0x03):             # avoid collisions with STX/ETX
     checksum = ord('*')
 ```
 
-Equivalent (order-independent because XOR is associative): seed at `'*'` and XOR every byte of `LEN_HI`, `LEN_LO`, `DATA[0]`, …, `DATA[n-1]`. The receiver assembles `LEN_HI`, `LEN_LO`, DATA into a buffer, pops the trailing byte (received checksum), runs the same XOR, and compares. See [`Serial.cs:106-202`](../../../FTH%20Controller%20Standalone/SerialCommunication/Serial.cs) and [`Serial.cs:217-225`](../../../FTH%20Controller%20Standalone/SerialCommunication/Serial.cs).
+Equivalent (order-independent because XOR is associative): seed at `'*'` and XOR every byte of `LEN_HI`, `LEN_LO`, `DATA[0]`, …, `DATA[n-1]`. The receiver assembles `LEN_HI`, `LEN_LO`, DATA into a buffer, pops the trailing byte (received checksum), runs the same XOR, and compares. See `Serial.cs:106-202` and `Serial.cs:217-225`.
 
 The pseudo-code in `Protocol - v2.pdf` reads `Checksum = Checksum EXOR Datalen` (singular). The worked example in the PDF (raw `10 2 25 0 0 8` → wire `0CA 0A 02 19 00 00 00 08` checksum `'Z'` (0x5A)) **does not reproduce** under either the PDF's own pseudo-code (treating `Datalen` as the binary count) or the C# implementation (which gives `'*'` = 0x2A). Cross-check against captured frames from the Windows eval SW will resolve this; the C# behaviour is what the firmware in our hardware expects. ⚠️ Flagged as an open question.
 
@@ -76,7 +76,7 @@ Confirmation format (`Instruction set v9.pdf`, page 10): `03 <cmd> O K <chk>` fo
 
 ### Bulk telemetry — opcode `'B'`, length `0x29` (41 chars)
 
-Format: `29 B uuPP uuVD uuVA nnTD nnTA uuEF nnSI uuVI uuVA uuPW` then checksum, ETX. Each of the 10 fields is 4 ASCII hex chars. See `telemetry-fields.md` for units. The C# decoder lives at [`Serial.cs:227-263`](../../../FTH%20Controller%20Standalone/SerialCommunication/Serial.cs).
+Format: `29 B uuPP uuVD uuVA nnTD nnTA uuEF nnSI uuVI uuVA uuPW` then checksum, ETX. Each of the 10 fields is 4 ASCII hex chars. See `telemetry-fields.md` for units. The C# decoder lives at `Serial.cs:227-263`.
 
 **Byte-pair endianness:** each 4-nibble field is *low-byte-then-high-byte*, but each byte is high-nibble-first. So the ASCII string `"8A02"` decodes as `low = 0x8A`, `high = 0x02`, value `= 0x028A = 650`. Confirmed against the example in `Instruction set v9.pdf` page 11 (`8A02` = 650 = 65.0% pump intensity).
 
