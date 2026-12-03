@@ -57,6 +57,8 @@ The **flow meter has a directional arrow on its housing** — the water must ent
 
 ## Safety notes
 
+> **Warning: do not use `fth pump` on firmware `01D501080000`.** That board never replied to the pump command (`P`), so the pump may start even though `fth` reports an error. We could not confirm that `fth stop` switches it off again. Use `fth cold-fill` to move water without heat; it ends by itself after about 6 seconds. Check your version with `fth scan`, and keep the mains plug within reach.
+
 This is mains-powered hardware that heats water to 90 °C+ and draws 8 A peak. Read the vendor's [`Evaluation Kit User Manual v018.pdf`](../FTH%20Controller/Datasheets/Evaluation%20Kit%20User%20Manual%20v018.pdf) before powering it on. Keep a vessel under the spout for every drink/hot-water test. `Ctrl+C` in the `drink` terminal sends an `S` stop immediately.
 
 ## 3d Model for Holder
